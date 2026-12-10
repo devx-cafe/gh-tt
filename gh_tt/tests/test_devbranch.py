@@ -1,5 +1,7 @@
 import asyncio
 import re
+import shutil
+import subprocess
 
 import pytest
 from pytest_mock import MockerFixture
@@ -178,6 +180,143 @@ def test__squeeze_success(mocker):
 
     assert squeezed_sha == "e4bba5cbd37f72b64c647f3504c7fac66518ab9f"
     mock_assert_props.assert_called_with(["squeeze_sha1"])
+
+
+def _git(cwd, *args, check=True):
+    return subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        check=check,
+        capture_output=True,
+        text=True,
+    )
+
+
+def _create_local_delivery_repo(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    remote = tmp_path / "remote.git"
+    repo.mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+
+    subprocess.run(["git", "init", "--bare", str(remote)], cwd=tmp_path, check=True, capture_output=True)
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.name", "Test User")
+    _git(repo, "config", "user.email", "test@example.com")
+    (repo / "file").write_text("base\n")
+    _git(repo, "add", "file")
+    _git(repo, "commit", "-m", "base")
+    parent = _git(repo, "rev-parse", "HEAD").stdout.strip()
+
+    _git(repo, "checkout", "-b", "61-signing")
+    (repo / "file").write_text("change\n")
+    _git(repo, "commit", "-am", "change")
+    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    _git(repo, "remote", "add", "origin", str(remote))
+
+    monkeypatch.setattr(Gitter, "workdir", repo)
+    monkeypatch.setattr(Gitter, "fetched", True)
+    return repo, remote, parent, head
+
+
+def _local_delivery_branch(parent, head):
+    devbranch = Devbranch()
+    devbranch.props.update({
+        "branch_name": "61-signing",
+        "sha1": head,
+        "merge_base": parent,
+        "default_sha1": parent,
+        "default_branch": "main",
+        "remote": "origin",
+        "status": "",
+        "issue_title": "Signing check",
+        "commit_log": "original change",
+        "_loaded": ["init", "init-last", "pre-squeeze"],
+    })
+    return devbranch
+
+
+@pytest.mark.unittest
+@pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="ssh-keygen is required for SSH signing")
+@pytest.mark.parametrize(
+    ("global_value", "local_value", "signed"),
+    [
+        (None, None, False),
+        (None, "false", False),
+        (None, "true", True),
+        (None, "on", True),
+        ("true", "false", False),
+        ("false", "true", True),
+    ],
+    ids=["unset", "false", "true", "on", "local-false-overrides-global-true", "local-true-overrides-global-false"],
+)
+def test_squeeze_honors_effective_git_commit_signing(
+    tmp_path, monkeypatch, global_value, local_value, signed
+):
+    repo, _, parent, head = _create_local_delivery_repo(tmp_path, monkeypatch)
+    key = tmp_path / "signing-key"
+    subprocess.run(
+        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)],
+        check=True,
+        capture_output=True,
+    )
+    allowed_signers = tmp_path / "allowed-signers"
+    allowed_signers.write_text(f"test@example.com {key.with_suffix('.pub').read_text()}")
+    _git(repo, "config", "gpg.format", "ssh")
+    _git(repo, "config", "user.signingkey", str(key))
+    _git(repo, "config", "gpg.ssh.allowedSignersFile", str(allowed_signers))
+
+    def set_config(scope, value):
+        if value is None:
+            _git(repo, "config", scope, "--unset-all", "commit.gpgsign", check=False)
+        else:
+            _git(repo, "config", scope, "--replace-all", "commit.gpgsign", value)
+
+    set_config("--global", global_value)
+    set_config("--local", local_value)
+    devbranch = _local_delivery_branch(parent, head)
+
+    squeeze_sha = devbranch._Devbranch__squeeze()
+
+    assert _git(repo, "rev-parse", f"{squeeze_sha}^{{tree}}").stdout.strip() == _git(
+        repo, "rev-parse", f"{head}^{{tree}}"
+    ).stdout.strip()
+    assert _git(repo, "rev-parse", f"{squeeze_sha}^").stdout.strip() == parent
+    assert _git(repo, "show", "-s", "--format=%B", squeeze_sha).stdout.strip() == (
+        "Signing check - resolves #61\n\noriginal change"
+    )
+    has_signature = "gpgsig " in _git(repo, "cat-file", "-p", squeeze_sha).stdout
+    assert has_signature is signed
+    if signed:
+        _git(repo, "verify-commit", squeeze_sha)
+
+
+@pytest.mark.unittest
+@pytest.mark.parametrize(
+    ("signing_value", "signing_key"),
+    [("invalid", None), ("true", "missing-key")],
+    ids=["invalid-boolean", "failing-signer"],
+)
+def test_deliver_signing_failure_does_not_push_ready_branch(
+    tmp_path, monkeypatch, signing_value, signing_key
+):
+    repo, remote, parent, head = _create_local_delivery_repo(tmp_path, monkeypatch)
+    _git(repo, "config", "--local", "commit.gpgsign", signing_value)
+    if signing_key:
+        _git(repo, "config", "--local", "user.signingkey", str(tmp_path / signing_key))
+
+    with pytest.raises(RuntimeError):
+        _local_delivery_branch(parent, head).deliver()
+
+    ready_refs = _git(
+        repo,
+        f"--git-dir={remote}",
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/heads/ready",
+    ).stdout
+    assert ready_refs == ""
 
 
 @pytest.mark.unittest
