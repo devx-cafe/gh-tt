@@ -2,6 +2,26 @@ import argparse
 import sys
 
 
+def _wrapup_add_args(argv, parser, wrapup_parser, message_group):
+    if '--' not in argv or 'wrapup' not in argv[:argv.index('--')]:
+        return argv, None
+    separator = argv.index('--')
+    before, tail = argv[:separator], argv[separator + 1:]
+    if not tail:
+        return argv, None
+
+    message_group.required = False
+    try:
+        prefix, _ = parser.parse_known_args(before)
+    finally:
+        message_group.required = True
+    if prefix.command != 'wrapup' or (prefix.message is None and prefix.message_by_flag is None):
+        return argv, None
+    if tail[0] != 'add' or len(tail) < 2:
+        wrapup_parser.error("expected -- add followed by git add arguments")
+    return before, tail[1:]
+
+
 def tt_parse(args=None):
     # Define the parent parser with the --verbose argument
     parent_parser = argparse.ArgumentParser(add_help=False)
@@ -174,25 +194,9 @@ def tt_parse(args=None):
     sync_parser.add_argument('--milestones', action='store_true', help='Read milestones from the template repo and create them in all sibling repos')
 
     argv = list(sys.argv[1:] if args is None else args)
-    add_args = None
-    if '--' in argv and 'wrapup' in argv[:argv.index('--')]:
-        separator = argv.index('--')
-        before, tail = argv[:separator], argv[separator + 1:]
-        if tail:
-            wrapup_message_group.required = False
-            try:
-                prefix, _ = parser.parse_known_args(before)
-            finally:
-                wrapup_message_group.required = True
-            if prefix.command == 'wrapup' and (prefix.message is not None or prefix.message_by_flag is not None):
-                if tail[0] != 'add' or len(tail) < 2:
-                    wrapup_parser.error("expected -- add followed by git add arguments")
-                argv = before
-                add_args = tail[1:]
-
+    argv, add_args = _wrapup_add_args(argv, parser, wrapup_parser, wrapup_message_group)
+    wrapup_parser.set_defaults(add_args=add_args)
     args = parser.parse_args(argv)
-    if args.command == 'wrapup':
-        args.add_args = add_args
 
     if args.command == "workon" and args.reopen and not args.issue:
         parser.error("🛑 --reopen flag can only be used with the `workon --issue` command")

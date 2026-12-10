@@ -190,6 +190,23 @@ class Devbranch(Lazyload):
                     break
         return match
 
+    def _add_explicit(self, add_args: list[str]):
+        # Split braces so recipe expansion cannot rewrite literal double braces in an argument.
+        quoted_args = ' '.join(
+            ''.join(shlex.quote(part) for part in re.split(r'([{}])', arg) if part)
+            or "''"
+            for arg in add_args
+        )
+        try:
+            asyncio.run(self._run('add_explicit', {'add_args': quoted_args}))
+        except RuntimeError as e:
+            print(f"⛔️ git add failed: {e}", file=sys.stderr)
+            sys.exit(1)
+        self._load_status(reload=True)
+        if not self.get('staged_changes'):
+            print("⛔️ git add staged no changes. Correct or remove the explicit add request.", file=sys.stderr)
+            sys.exit(1)
+
     def wrapup(self, message: str, add_args: list[str] | None = None):
         """Mapped to the 'wrapup' subcommand in the main program"""
 
@@ -211,20 +228,7 @@ class Devbranch(Lazyload):
 
 
         if add_args is not None:
-            quoted_args = ' '.join(
-                ''.join(shlex.quote(part) for part in re.split(r'([{}])', arg) if part)
-                or "''"
-                for arg in add_args
-            )
-            try:
-                asyncio.run(self._run('add_explicit', {'add_args': quoted_args}))
-            except RuntimeError as e:
-                print(f"⛔️ git add failed: {e}", file=sys.stderr)
-                sys.exit(1)
-            self._load_status(reload=True)
-            if not self.get('staged_changes'):
-                print("⛔️ git add staged no changes. Correct or remove the explicit add request.", file=sys.stderr)
-                sys.exit(1)
+            self._add_explicit(add_args)
 
         if not self.get('is_dirty'):
             print("☝️  Nothing to commit. The working directory is clean.")
