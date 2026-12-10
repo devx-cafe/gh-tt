@@ -184,7 +184,7 @@ def test__squeeze_success(mocker):
 
 def _git(cwd, *args, check=True):
     return subprocess.run(
-        ["git", *args],
+        [shutil.which("git"), *args],
         cwd=cwd,
         check=check,
         capture_output=True,
@@ -200,7 +200,7 @@ def _create_local_delivery_repo(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
 
-    subprocess.run(["git", "init", "--bare", str(remote)], cwd=tmp_path, check=True, capture_output=True)
+    _git(tmp_path, "init", "--bare", str(remote))
     _git(repo, "init", "-b", "main")
     _git(repo, "config", "user.name", "Test User")
     _git(repo, "config", "user.email", "test@example.com")
@@ -257,7 +257,7 @@ def test_squeeze_honors_effective_git_commit_signing(
     repo, _, parent, head = _create_local_delivery_repo(tmp_path, monkeypatch)
     key = tmp_path / "signing-key"
     subprocess.run(
-        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)],
+        [shutil.which("ssh-keygen"), "-q", "-t", "ed25519", "-N", "", "-f", str(key)],
         check=True,
         capture_output=True,
     )
