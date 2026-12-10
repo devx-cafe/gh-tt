@@ -88,8 +88,13 @@
       "msg": "Get the commit log of the current branch since the merge base",
       "group": "pre-squeeze"
     },
+    "commit_gpgsign": {
+      "cmd": "git config --type=bool --get --default false commit.gpgsign",
+      "msg": "Get the effective commit signing setting",
+      "group": "commit-signing"
+    },
     "squeeze_sha1": {
-      "cmd": "git commit-tree {sha1}^{{tree}} -p {merge_base} -m \"{squeeze_message}\"",
+      "cmd": "git commit-tree {sha1}^{{tree}} -p {merge_base} -m \"{squeeze_message}\" {gpgsign}",
       "msg": "Collapse the branch, since the merge base into a single commit",
       "group": "squeeze"
     },

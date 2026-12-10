@@ -111,6 +111,8 @@ class Devbranch(Lazyload):
 
         self.__load_squeezed_commit_message()
 
+        asyncio.run(self._assert_props(['commit_gpgsign']))
+        self.set('gpgsign', '-S' if self.props.get('commit_gpgsign') == 'true' else '')
         asyncio.run(self._assert_props(['squeeze_sha1']))
 
         self.__compare_before_after_trees()

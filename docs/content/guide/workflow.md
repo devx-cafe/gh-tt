@@ -99,6 +99,8 @@ There are no strict rules on the issue branch — work as you see fit. Use `--ve
 gh tt deliver
 ```
 
+The squeezed commit is signed when Git's effective `commit.gpgsign` setting is true, using Git's configured signing key and format. A signing failure stops delivery.
+
 If the `ready/**` branch fails checks, simply continue working on the issue branch, use `wrapup` as needed, and rerun `deliver` when ready.
 
 ## Semver
