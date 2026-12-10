@@ -51,4 +51,5 @@ fi
 # Configure Git to use the GPG key for signing commits
 git config --local user.signingkey "$GPG_KEY_ID"
 git config --local commit.gpgSign true
+git config --local tag.gpgSign true
 git config --local gpg.program "$(git rev-parse --show-toplevel)/.devcontainer/gpg-container.sh"
