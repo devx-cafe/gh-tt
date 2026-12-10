@@ -86,6 +86,17 @@ def test_wrapup_parser_rejects_invalid_operations(tail):
     assert exc.value.code == 2
 
 
+def test_wrapup_help_documents_explicit_staging(capsys):
+    with pytest.raises(SystemExit) as exc:
+        tt_parse(['wrapup', '--help'])
+
+    assert exc.value.code == 0
+    help_text = capsys.readouterr().out
+    assert 'gh tt wrapup "message" -- add -A' in help_text
+    assert 'gh tt wrapup "message" -- add -- "path with spaces"' in help_text
+    assert 'replaces automatic staging' in help_text
+
+
 def test_wrapup_handler_passes_add_arguments(mocker):
     wrapup = mocker.patch('gh_tt.modules.tt_handlers.Devbranch.wrapup')
     args = tt_parse(['wrapup', '-m', 'message', '--no-poll', '--', 'add', '-A'])

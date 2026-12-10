@@ -79,6 +79,7 @@ All `gh tt` commands support `--verbose` for detailed output and `--help` for us
 ```sh
 gh tt wrapup -m "Finished a subset of the issue, taking a break"
 gh tt wrapup "Include all changes" -- add -A
+gh tt wrapup "Stage one file" -- add -- "path with spaces"
 ```
 
 The explicit `-- add` form runs `git add` with the supplied arguments even when

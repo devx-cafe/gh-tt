@@ -67,8 +67,20 @@ def tt_parse(args=None):
     workon_parser.set_defaults(assignee=True, exclusive_groups=['workon'])
     
     # Add wrapup subcommand
-    wrapup_parser = subparsers.add_parser('wrapup', parents=[parent_parser, poll_parser], help='Commit the status of the current issue branch and push it to the remote',
-        epilog='To stage explicitly before committing, append: -- add <git add arguments>')
+    wrapup_parser = subparsers.add_parser(
+        'wrapup',
+        parents=[parent_parser, poll_parser],
+        help='Commit the status of the current issue branch and push it to the remote',
+        description=(
+            'Commit and push work on the current issue branch.\n\n'
+            'To explicitly stage changes before committing, put `-- add` and '
+            'git add arguments after the message:\n'
+            '  gh tt wrapup "message" -- add -A\n'
+            '  gh tt wrapup "message" -- add -- "path with spaces"\n'
+            'This runs even when changes are already staged and replaces automatic staging.'
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     wrapup_message_group = wrapup_parser.add_mutually_exclusive_group(required=True)
     wrapup_message_group.add_argument('message', nargs='?', help='Message for the commit (short hand positional option - no flag needed, mutually exclusive with -m|--message)')
     wrapup_message_group.add_argument('-m', '--message', dest='message_by_flag', type=str, help='Message for the commit')
