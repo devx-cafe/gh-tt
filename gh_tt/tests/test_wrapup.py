@@ -141,6 +141,27 @@ def test_wrapup_explicit_add_recognizes_staged_rename(repo):
     assert git(repo, 'show', 'HEAD:other') == 'other'
 
 
+@pytest.mark.parametrize('kind', ['modified', 'added', 'renamed', 'deleted'])
+def test_status_preserves_both_staged_and_unstaged_changes(repo, kind):
+    path = repo / ('new' if kind in {'added', 'deleted'} else 'base')
+    if kind == 'renamed':
+        git(repo, 'mv', 'base', 'renamed')
+        path = repo / 'renamed'
+    else:
+        path.write_text('staged')
+        git(repo, 'add', path.name)
+    if kind == 'deleted':
+        path.unlink()
+    else:
+        path.write_text('unstaged')
+
+    branch = Devbranch()
+    branch._load_status()
+
+    assert len(branch.get('staged_changes')) == 1
+    assert branch.get('staged_changes') == branch.get('unstaged_changes')
+
+
 @pytest.mark.parametrize('add_args', [['--', 'missing'], ['--', 'base']])
 def test_wrapup_explicit_add_failure_never_commits_or_pushes(repo, add_args, capsys):
     (repo / 'ahead').write_text('ahead')

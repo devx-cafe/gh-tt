@@ -319,13 +319,13 @@ class Devbranch(Lazyload):
         self.props['unstaged_changes'] = []
         self.props['staged_changes'] = []
         for line in self.get('status').splitlines():
-            if line.startswith(('??', ' M', ' D')):
+            if line.startswith('??'):
                 self.props['unstaged_changes'].append(line)
-            elif line.startswith(('M', 'A', 'D', 'R', 'C', 'T', 'U')):
-                self.props['staged_changes'].append(line)
             else:
-                # Don't ignore other lines, they might be useful
-                self.props['unstaged_changes'].append(line)
+                if line[0] in 'MADRCTU':
+                    self.props['staged_changes'].append(line)
+                if line[1] != ' ' or line[0] not in ' MADRCTU':
+                    self.props['unstaged_changes'].append(line)
         self.set('is_dirty',  len(self.props['unstaged_changes']) > 0 or len(
             self.props['staged_changes']) > 0)
         
