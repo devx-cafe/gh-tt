@@ -135,6 +135,10 @@
       "cmd": "git add -A",
       "msg": "Staging all changes"
     },
+    "add_explicit": {
+      "cmd": "git add {add_args}",
+      "msg": "Staging requested changes"
+    },
     "commit_changes": {
       "cmd": "git commit -m {commit_msg}",
       "msg": "Commit changes"

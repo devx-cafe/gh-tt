@@ -1,4 +1,25 @@
 import argparse
+import sys
+
+
+def _wrapup_add_args(argv, parser, wrapup_parser, message_group):
+    if '--' not in argv or 'wrapup' not in argv[:argv.index('--')]:
+        return argv, None
+    separator = argv.index('--')
+    before, tail = argv[:separator], argv[separator + 1:]
+    if not tail:
+        return argv, None
+
+    message_group.required = False
+    try:
+        prefix, _ = parser.parse_known_args(before)
+    finally:
+        message_group.required = True
+    if prefix.command != 'wrapup' or (prefix.message is None and prefix.message_by_flag is None):
+        return argv, None
+    if tail[0] != 'add' or len(tail) < 2:
+        wrapup_parser.error("expected -- add followed by git add arguments")
+    return before, tail[1:]
 
 
 def tt_parse(args=None):
@@ -46,7 +67,20 @@ def tt_parse(args=None):
     workon_parser.set_defaults(assignee=True, exclusive_groups=['workon'])
     
     # Add wrapup subcommand
-    wrapup_parser = subparsers.add_parser('wrapup', parents=[parent_parser, poll_parser], help='Commit the status of the current issue branch and push it to the remote',)
+    wrapup_parser = subparsers.add_parser(
+        'wrapup',
+        parents=[parent_parser, poll_parser],
+        help='Commit the status of the current issue branch and push it to the remote',
+        description=(
+            'Commit and push work on the current issue branch.\n\n'
+            'To explicitly stage changes before committing, put `-- add` and '
+            'git add arguments after the message:\n'
+            '  gh tt wrapup "message" -- add -A\n'
+            '  gh tt wrapup "message" -- add -- "path with spaces"\n'
+            'This runs even when changes are already staged and replaces automatic staging.'
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     wrapup_message_group = wrapup_parser.add_mutually_exclusive_group(required=True)
     wrapup_message_group.add_argument('message', nargs='?', help='Message for the commit (short hand positional option - no flag needed, mutually exclusive with -m|--message)')
     wrapup_message_group.add_argument('-m', '--message', dest='message_by_flag', type=str, help='Message for the commit')
@@ -171,7 +205,10 @@ def tt_parse(args=None):
     sync_parser.add_argument('--labels', action='store_true', help='Read labels from the template repo and create them in all sibling repos')
     sync_parser.add_argument('--milestones', action='store_true', help='Read milestones from the template repo and create them in all sibling repos')
 
-    args = parser.parse_args(args)
+    argv = list(sys.argv[1:] if args is None else args)
+    argv, add_args = _wrapup_add_args(argv, parser, wrapup_parser, wrapup_message_group)
+    wrapup_parser.set_defaults(add_args=add_args)
+    args = parser.parse_args(argv)
 
     if args.command == "workon" and args.reopen and not args.issue:
         parser.error("🛑 --reopen flag can only be used with the `workon --issue` command")

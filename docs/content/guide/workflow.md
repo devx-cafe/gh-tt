@@ -78,7 +78,13 @@ All `gh tt` commands support `--verbose` for detailed output and `--help` for us
 
 ```sh
 gh tt wrapup -m "Finished a subset of the issue, taking a break"
+gh tt wrapup "Include all changes" -- add -A
+gh tt wrapup "Stage one file" -- add -- "path with spaces"
 ```
+
+The explicit `-- add` form runs `git add` with the supplied arguments even when
+changes are already staged. It replaces automatic staging; if it fails or leaves
+nothing staged, wrapup does not commit or push.
 
 Using wrapup is a very informal action. Plausible reasons to use `wrapup` could be:
 
