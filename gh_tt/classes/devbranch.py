@@ -1,5 +1,6 @@
 import asyncio
 import re
+import shlex
 import subprocess
 import sys
 
@@ -189,7 +190,7 @@ class Devbranch(Lazyload):
                     break
         return match
 
-    def wrapup(self, message: str):
+    def wrapup(self, message: str, add_args: list[str] | None = None):
         """Mapped to the 'wrapup' subcommand in the main program"""
 
         asyncio.run(self._load_issue_number())
@@ -209,6 +210,22 @@ class Devbranch(Lazyload):
                 print("⚠️  Psst: Your workspace is dirty you must stash or commit your changes first)", file=sys.stderr)
 
 
+        if add_args is not None:
+            quoted_args = ' '.join(
+                ''.join(shlex.quote(part) for part in re.split(r'([{}])', arg) if part)
+                or "''"
+                for arg in add_args
+            )
+            try:
+                asyncio.run(self._run('add_explicit', {'add_args': quoted_args}))
+            except RuntimeError as e:
+                print(f"⛔️ git add failed: {e}", file=sys.stderr)
+                sys.exit(1)
+            self._load_status(reload=True)
+            if not self.get('staged_changes'):
+                print("⛔️ git add staged no changes. Correct or remove the explicit add request.", file=sys.stderr)
+                sys.exit(1)
+
         if not self.get('is_dirty'):
             print("☝️  Nothing to commit. The working directory is clean.")
 
@@ -218,7 +235,7 @@ class Devbranch(Lazyload):
             return None
 
         # If nothing is staged, stage all changes
-        if not len(self.get('staged_changes')) > 0:
+        if add_args is None and not len(self.get('staged_changes')) > 0:
             # Stage all changes if nothing is staged
             asyncio.run(self._run('add_all'))
             self._load_status(reload=True)
@@ -300,7 +317,7 @@ class Devbranch(Lazyload):
         for line in self.get('status').splitlines():
             if line.startswith(('??', ' M', ' D')):
                 self.props['unstaged_changes'].append(line)
-            elif line.startswith(('M ', 'MM', 'A ', 'D ')):
+            elif line.startswith(('M', 'A', 'D', 'R', 'C', 'T', 'U')):
                 self.props['staged_changes'].append(line)
             else:
                 # Don't ignore other lines, they might be useful

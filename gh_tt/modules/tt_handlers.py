@@ -40,7 +40,7 @@ def handle_wrapup(args):
     """Handle the wrapup command"""
     devbranch = Devbranch()
     message = args.message_by_flag or args.message  
-    devbranch.wrapup(message)
+    devbranch.wrapup(message, add_args=getattr(args, 'add_args', None))
     
     if args.poll is not None:
         if args.poll:

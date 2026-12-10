@@ -1,4 +1,5 @@
 import argparse
+import sys
 
 
 def tt_parse(args=None):
@@ -46,7 +47,8 @@ def tt_parse(args=None):
     workon_parser.set_defaults(assignee=True, exclusive_groups=['workon'])
     
     # Add wrapup subcommand
-    wrapup_parser = subparsers.add_parser('wrapup', parents=[parent_parser, poll_parser], help='Commit the status of the current issue branch and push it to the remote',)
+    wrapup_parser = subparsers.add_parser('wrapup', parents=[parent_parser, poll_parser], help='Commit the status of the current issue branch and push it to the remote',
+        epilog='To stage explicitly before committing, append: -- add <git add arguments>')
     wrapup_message_group = wrapup_parser.add_mutually_exclusive_group(required=True)
     wrapup_message_group.add_argument('message', nargs='?', help='Message for the commit (short hand positional option - no flag needed, mutually exclusive with -m|--message)')
     wrapup_message_group.add_argument('-m', '--message', dest='message_by_flag', type=str, help='Message for the commit')
@@ -171,7 +173,26 @@ def tt_parse(args=None):
     sync_parser.add_argument('--labels', action='store_true', help='Read labels from the template repo and create them in all sibling repos')
     sync_parser.add_argument('--milestones', action='store_true', help='Read milestones from the template repo and create them in all sibling repos')
 
-    args = parser.parse_args(args)
+    argv = list(sys.argv[1:] if args is None else args)
+    add_args = None
+    if '--' in argv and 'wrapup' in argv[:argv.index('--')]:
+        separator = argv.index('--')
+        before, tail = argv[:separator], argv[separator + 1:]
+        if tail:
+            wrapup_message_group.required = False
+            try:
+                prefix, _ = parser.parse_known_args(before)
+            finally:
+                wrapup_message_group.required = True
+            if prefix.command == 'wrapup' and (prefix.message is not None or prefix.message_by_flag is not None):
+                if tail[0] != 'add' or len(tail) < 2:
+                    wrapup_parser.error("expected -- add followed by git add arguments")
+                argv = before
+                add_args = tail[1:]
+
+    args = parser.parse_args(argv)
+    if args.command == 'wrapup':
+        args.add_args = add_args
 
     if args.command == "workon" and args.reopen and not args.issue:
         parser.error("🛑 --reopen flag can only be used with the `workon --issue` command")
