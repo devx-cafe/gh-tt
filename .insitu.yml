@@ -78,6 +78,10 @@ inventory:
     command: |
       prettier --write .
 
+  - id: "gpg-auth"
+    name: "Configure GPG signing"
+    command: ".devcontainer/gpg-container.sh"
+
 # Waves: compose checks into ordered execution groups.
 waves:
   - id: "trunk-worthy"
@@ -108,3 +112,4 @@ waves:
       - "repo-gitconfig"
       - "install-npm-tools"
       - "install-uv"
+      - "gpg-auth"

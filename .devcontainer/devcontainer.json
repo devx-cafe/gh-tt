@@ -46,7 +46,9 @@
     "UV_LINK_MODE": "copy",
     "UV_VENV_CLEAR": "1",
     "GH_TOKEN": "${localEnv:GH_TOKEN}",
-    "_GH_TOKEN": "${localEnv:_GH_TOKEN}"
+    "GPG_PRIVATE_KEY": "${localEnv:GPG_PRIVATE_KEY}",
+    "GPG_KEY_ID": "${localEnv:GPG_KEY_ID}",
+    "GPG_PASSPHRASE": "${localEnv:GPG_PASSPHRASE}"
   }
   // Use 'forwardPorts' to make a list of ports inside the container available locally.
   // "forwardPorts": [],

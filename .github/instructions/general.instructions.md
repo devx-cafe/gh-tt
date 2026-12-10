@@ -1,5 +1,5 @@
 ---
-applyTo: '**'
+applyTo: "**"
 ---
 
 # General Instructions
@@ -49,7 +49,7 @@ When an issue branch is `delivered` the issue is automatically closed. there is 
 
 When annotating summaries using to issues using github flavoured MarkDown (`gh issue comment`), please consider the following:
 
-Unescaped backticks meant to mark code blocks and inline code, are likely to be mistaken as command substitutions. So for that reason don't use `--body` flag to commands like `gh issue create` and  `gh issue comment`. Instead generate the markdown in intermediate `*.md` files in the `./temp` folder and use the `--body-file` flag instead.
+Unescaped backticks meant to mark code blocks and inline code, are likely to be mistaken as command substitutions. So for that reason don't use `--body` flag to commands like `gh issue create` and `gh issue comment`. Instead generate the markdown in intermediate `*.md` files in the `./temp` folder and use the `--body-file` flag instead.
 
 Name the file the same as the branch we're working on, with a `.md` extension, and store it in the `./temp` folder. Open it in the editor for my review and annotations before posting it to the issue.
 
@@ -73,7 +73,7 @@ Avoid code duplication. If you find yourself copy-pasting code, then it's a sign
 
 ## Keep changesets small and focused
 
-When working on an issue,  keep the changeset small and focused on the issue at hand. Do not add unrelated changes or refactorings.
+When working on an issue, keep the changeset small and focused on the issue at hand. Do not add unrelated changes or refactorings.
 
 ## Suggest new issues
 
