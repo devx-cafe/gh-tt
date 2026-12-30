@@ -67,13 +67,12 @@ def test_semver_get_current():
 
 @pytest.mark.unittest
 def test_semver_bump(capsys):
-    semver = Semver().from_json('gh_tt/tests/data/semver/semver_loaded_release_and_prerelease.json')
-    semver.set('semver_tags', semver._parse_tags(semver.get('tags'), prefix=semver.get('prefix')))
+    semver = Semver(tag_string='0.7.3\n1.0.11-rc.1')
 
     semver.bump("patch", message="Test patch bump", release_type=ReleaseType.PRERELEASE, execution_mode=ExecutionMode.DRY_RUN)
     output = capsys.readouterr().out
-    assert "git tag -a -m \"1.0.12-alpha1" in output  # Check the prefix part
-    assert "Bumped patch from version '1.0.11-rc1' to '1.0.12-alpha1" in output
+    assert "git tag -a -m \"1.0.12-alpha.1" in output
+    assert "Bumped patch from version '1.0.11-rc.1' to '1.0.12-alpha.1" in output
     assert "Test patch bump\"" in output
 
 
@@ -107,8 +106,8 @@ def test_semver_first_prerelease_bump(capsys):
 
     semver.bump("patch", message="Test patch bump", release_type=ReleaseType.PRERELEASE, execution_mode=ExecutionMode.DRY_RUN)
     output = capsys.readouterr().out
-    assert "git tag -a -m \"0.7.4-alpha1" in output
-    assert "Bumped patch from version '0.7.3' to '0.7.4-alpha1'" in output
+    assert "git tag -a -m \"0.7.4-alpha.1" in output
+    assert "Bumped patch from version '0.7.3' to '0.7.4-alpha.1'" in output
     assert "Test patch bump\"" in output
 
 @pytest.mark.integration
@@ -311,10 +310,6 @@ def test_semver_parse_tags(tag_string: str):
     # No tags disappear when parsing
     assert len(current_tags['release']) + len(current_tags['prerelease']) + len(current_tags['other']) == new_lines
 
-@given(current_release=semver_versions(), current_prerelease=semver_versions(with_prerelease=True))
-def test_semver_get_next_semvers(current_release, current_prerelease):
-    Semver()._get_next_semvers(current_release, current_prerelease)
-
 @pytest.mark.unittest
 @pytest.mark.parametrize(('prefix', 'expected'), [('v', 'v3.0.0'), ('', '3.0.0'), (' ', '3.0.0'), ('123', '1233.0.0')])
 def test_bump_user_passed_prefix_included_over_config(prefix, expected):
@@ -327,7 +322,7 @@ def test_bump_user_passed_prefix_included_over_config(prefix, expected):
     assert semver.get('prefix') not in result
 
 # We've completely removed support for custom prerelease suffixes
-# All prerelease versions will always use 'alpha1' as the initial prerelease version
+# All new prerelease versions use 'alpha.1' as the initial prerelease version
 
 @pytest.mark.unittest
 def test_semver_init_basic(capsys):

@@ -73,11 +73,6 @@ inventory:
     command: |
       markdownlint-cli2 --fix
 
-  - id: "fix-prettier"
-    name: "Fix all fixable prettier issues"
-    command: |
-      prettier --write .
-
   - id: "gpg-auth"
     name: "Configure GPG signing"
     command: ".devcontainer/gpg-container.sh"
@@ -99,7 +94,6 @@ waves:
     parallel: true
     checks:
       - "fix-markdown"
-      - "fix-prettier"
 
   - id: "post-create"
     name: "Dev Container Post Create"

@@ -1,125 +1,68 @@
 ---
 title: "semver"
-description: "Create a new release or prerelease using the gh tt semver command."
+description: "Read and create semantic version tags with gh tt semver."
 ---
 
-## Quick guide:
+`gh tt semver` reads and creates local Git tags. Use `--no-run` with `bump`
+or `init` to preview a command without creating a tag. Tags are not pushed
+automatically.
 
-`gh tt semver` will print the highest preceding semver compliant release tag
+## Prefix namespaces
 
-`gh tt semver --prerelease` will print the highest preceding semver compliant prerelease tag
-
-`gh tt semver bump ...` will create a tag that is compliant with the semver [v2.0 spec.](https://semver.org/) It will be created locally in your repository. Once it's created you should push it to your origin using 'git push --tags`
-
-You can apply the `--no-run` switch to `bump` to preview the git command that command.
-
-```sh
-$ gh tt semver bump --minor --no-run
-git tag -a -m "1.2.0
-Bumped minor from version '1.1.0' to '1.2.0'" 1.2.0
-```
-
-If you run the same command but without the `--no-run` flag it will generate the same command - and execute it.
+The configured `semver.prefix` in the repository's `.tt-config.json`
+defaults to an empty string. Override it with `--prefix` on lookup, `list`,
+`bump`, `init`, or `note`:
 
 ```sh
-gh tt semver bump --minor
+gh tt semver --prefix v
+gh tt semver --prefix v --prerelease
+gh tt semver list --prefix v
+gh tt semver bump --prefix v --patch --prerelease --no-run
+gh tt semver note --prefix v
 ```
 
-You can use `gh tt semver note` to generate release notes. The will be printed to `STDOUT` or a file if you choose
+Only tags beginning with the exact selected prefix, followed by a valid
+semantic version, participate in that namespace. Other tags remain visible
+under `list --all` or `list --other`. Use `--prefix ''` to explicitly select
+unprefixed tags even when a prefix is configured.
 
-The following commands will bump the build sequence number, taking offset in the highest preceding. Generate a note, push tha tag and generate a prerelease on GitHub using that note
+## Releases and prereleases
+
+For a repository whose highest version is `v0.1.0`, this previews
+`v0.1.1-alpha.1`, without creating `v0.1.1`:
 
 ```sh
-gh tt semver bump --build
-gh tt semver note --filename temp/release_note.md
+gh tt semver bump --prefix v --patch --prerelease --no-run
 ```
 
-## backtick command substitution
+`--major` and `--minor` can also be combined with `--prerelease`. These
+commands start a new prerelease from the highest existing stable or
+prerelease version. When the namespace has no versions, the configured
+`semver.initial` is the starting offset; its default is `0.0.0`.
 
-`gh tt semver` prints the current latest release
-`gh tt semver` prints the current latest prerelease
-`gh tt semver note` with the file outputs the name of the file created
-`gh tt semver bump ...` outputs that tag created
+Use `bump --prerelease` (or `--pre`) alone to advance an existing prerelease
+that is newer than the latest stable version. It also works when there is no
+stable version. If no eligible prerelease exists, specify a core bump to
+start one. Use `bump --release` to promote an eligible prerelease to its
+stable core version, for example `v0.2.0-alpha.2` to `v0.2.0`.
 
-To advance the build number on the current prerelease and populate it to github , with a note containing all changes since the last official release:
+When an active older sequence uses a count without a dot, such as `alpha2`,
+migrate it manually before bumping. SemVer sorts `alpha10` before `alpha9`,
+and `alpha.3` before `alpha2`, so merely adding dotted tags alongside the
+old sequence does not resolve the ambiguity. Coordinate any changes to
+published tags with their consumers; `gh tt` never renames or deletes them.
+Superseded legacy sequences do not block later bumps.
 
-```sh
-gh tt semver note --from `gh tt semver` --to `gh tt semver bump --build` --file temp/release_note.md
-git push tags
-gh release create `gh tt semver --prerelease` --verify-tag --notes-file temp/release_note.md
-```
+## Other commands
 
-> [!TIP]
-> For our own convenience we have added two git aliases
->
-> ```sh
-> release = "!f() { git push --tag && gh release create `gh semver` --latest --verify-tag  --notes-file $1; }; f"
-> prerelease = "!f() { git push --tag && gh release create `gh semver --prerelease` --verify-tag --prerelease --notes-file $1 ; }; f"
-> ```
->
-> Which allows us to run:
->
-> ```sh
-> gh tt semver bump --minor
-> git release `gh tt semver note --notes-file temp/release_note.md`
-> ```
+- `gh tt semver init --tag 0.1.0` initializes a namespace with a stable tag.
+- `gh tt semver list` lists release, prerelease, and other tags. Use
+  `--release`, `--prerelease`, or `--other` to filter, and `--sha` to show
+  the commit SHA for semantic version tags.
+- `gh tt semver bump --build` advances the build sequence on the highest
+  version. `--no-sha` omits the commit SHA from the new build metadata.
+  Build metadata does not change SemVer precedence.
+- `gh tt semver note --filename temp/release_note.md` writes release notes.
+  Use `--from` and `--to` to override the default references.
 
-## Prerelease
-
-For doing a prerelease, use the `--pre` flag in the `semver bump` command:
-
-```sh
-gh tt semver bump --pre
-git prerelease `gh tt semver note temp/release_note.md`
-```
-
-## Syntax
-
-You can use the `-h` or `--help` flag to any subcommand to learn it's syntax.
-You can use the `-v` or `--verbose` flag to any subcommand to force it to print out a trace (for debugging or learning).
-
-The semver command supports three subcommands; `bump`, `list` and `note`
-
-```shell
-$ usage: gh tt semver [-h] [-v] {bump,list,note} ...
-
-usage: gh tt semver [-h] [-v] {bump,list,note} ...
-
-Supports reading and setting the current version of the repository in semantic versioning format. Versions are stored as tags in the repository.
-
-positional arguments:
-  {bump,list,note}
-    bump            Bumps the current version of the repository in semantic versioning format
-    list            Lists the version tags in the repository in semantic versioning format and sort order
-    note            Generates a release note based on the set of current semver tags
-
-options:
-  -h, --help        show this help message and exit
-  -v, --verbose     Enable verbose output
-```
-
-### `bump`
-
-```shell
-usage: gh tt semver bump [-h] [-v] (--major | --minor | --patch | --prerelease | --build) [-m MESSAGE] [--prefix PREFIX] [--no-sha]
-                         [--run | --no-run]
-
-options:
-  -h, --help            show this help message and exit
-  -v, --verbose         Enable verbose output
-  --major               Bump the major version, breaking change
-  --minor               Bump the minor version, new feature, non-breaking change
-  --patch               Bump the patch version, bug fix or rework, non-breaking change
-  --prerelease, --pre   Bump the prerelease version
-  --build               Bump the build version
-  -m MESSAGE, --message MESSAGE
-                        Additional message for the annotated tag
-  --prefix PREFIX       Prefix to prepend the tag valid for both releases and prereleases
-  --no-sha              Do not include git SHA in build number when using --build
-  --run                 Execute the command
-  --no-run              Print the command without executing it
-```
-
-### `list`
-
-### `note`
+Use `--help` on any command for the full syntax and `--verbose` for tracing.

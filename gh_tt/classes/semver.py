@@ -32,12 +32,8 @@ class SemverVersion:
     def __post_init__(self):
         pass
             
-    # Removed redundant _compare_prerelease and _compare_build methods
-    # Now directly using _compare_identifiers in _compare_prerelease_components and _compare_build_components
-        
     def _compare_identifiers(self, self_identifiers: str, other_identifiers: str) -> bool:
-        """Generic method to compare dot-separated identifiers according to SemVer spec.
-        Works for both prerelease and build metadata.
+        """Compare dot-separated prerelease identifiers according to SemVer.
         
         Args:
             self_identifiers: The first identifiers string
@@ -123,7 +119,7 @@ class SemverVersion:
         Returns:
             True if self < other based on prerelease,
             False if self > other or equal based on prerelease
-            If equal, calls _compare_build_components to continue comparison
+            Equal prereleases have equal precedence regardless of build metadata.
         """
         # Handle prerelease special case: a version WITH prerelease is LOWER than one WITHOUT
         if self.prerelease is None and other.prerelease is not None:
@@ -135,31 +131,7 @@ class SemverVersion:
         if self.prerelease is not None and other.prerelease is not None and self.prerelease != other.prerelease:
             return self._compare_identifiers(self.prerelease, other.prerelease)
                 
-        # If prerelease components are equal, compare build components
-        return self._compare_build_components(other)
-        
-    def _compare_build_components(self, other):
-        """Compare the build components after prerelease components are found equal.
-        
-        Args:
-            other: The other SemverVersion to compare against
-            
-        Returns:
-            True if self < other based on build,
-            False if self > other or equal based on build
-        """
-        # For versions that are otherwise identical, a version with build metadata
-        # should sort higher than one without
-        if self.build is None and other.build is not None:
-            return True  # self is lower (no build < has build)
-        if self.build is not None and other.build is None:
-            return False  # self is higher (has build > no build)
-            
-        # If both have build metadata, compare them
-        if self.build is not None and other.build is not None and self.build != other.build:
-            return self._compare_identifiers(self.build, other.build)
-            
-        # If we get here, both are None, so they're equal
+        # Build metadata does not affect SemVer precedence.
         return False
 
     def __str__(self) -> str:
@@ -207,13 +179,13 @@ class SemverVersion:
                     new_prerelease = f"{self.prerelease}1"
             else:
                 # Add a 1 if no numeric part exists
-                new_prerelease = f"{self.prerelease}1"
+                new_prerelease = f"{self.prerelease}.1"
                 
             return SemverVersion(self.major, self.minor, self.patch, new_prerelease, None)
             
-        # Create a new prerelease with a hardcoded "alpha1" identifier
+        # Create a new prerelease with a hardcoded "alpha.1" identifier
         # We no longer support configurable suffixes
-        return SemverVersion(self.major, self.minor, self.patch, "alpha1", None)
+        return SemverVersion(self.major, self.minor, self.patch, "alpha.1", None)
     
     def bump_build(self, *, include_sha: bool = True) -> SemverVersion:
         """Bump build version according to SemVer.
@@ -260,11 +232,14 @@ class SemverVersion:
         where <major>, <minor>, and <patch> are non-negative integers without leading zeros.
         """
         # Exact regex for matching the SemVer format
-        semver_pattern = r'^(?P<major>0|[1-9]\d*)\.(?P<minor>0|[1-9]\d*)\.(?P<patch>0|[1-9]\d*)(?:-(?P<prerelease>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+(?P<build>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$'
+        semver_pattern = r'^(?P<major>0|[1-9][0-9]*)\.(?P<minor>0|[1-9][0-9]*)\.(?P<patch>0|[1-9][0-9]*)(?:-(?P<prerelease>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+(?P<build>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$'
         
         match = re.match(semver_pattern, version_str)
         
-        if not match:
+        if not match or any(
+            part.isdigit() and len(part) > 1 and part.startswith('0')
+            for part in (match.group('prerelease') or '').split('.')
+        ):
             raise ValueError(f"Invalid semver format: {version_str}")
         
         # Simply use the values directly from the match groups
@@ -294,8 +269,10 @@ class SemverTag:
     @classmethod
     def from_string(cls, tag: str, prefix: str | None, sha: str | None = None) -> SemverTag | None:
         version_str = tag
-        if prefix is not None and prefix:
-            version_str = tag.split(prefix)[1]
+        if prefix:
+            if not tag.startswith(prefix):
+                return None
+            version_str = tag[len(prefix):]
 
         try:
             version = SemverVersion.from_string(version_str)
@@ -320,18 +297,18 @@ class Semver(Lazyload):
         else:
             self.set('initial', Config.config()['semver']['initial'])
 
-        if prefix is not None and prefix != '':
+        if prefix is not None:
             self.set('prefix', prefix)
         else:
             self.set('prefix', Config.config()['semver']['prefix'])
 
         if tag_string is not None:
             self.set('tags', tag_string)
-            self.set('semver_tags', self._parse_tags(tag_string, prefix))
+            self.set('semver_tags', self._parse_tags(tag_string, self.get('prefix')))
 
     @classmethod
-    def with_tags_loaded(cls) -> Semver:
-        semver = cls()
+    def with_tags_loaded(cls, prefix: str | None = None) -> Semver:
+        semver = cls(prefix=prefix)
         asyncio.run(semver._assert_props(['tags', 'tag_shas']))
         semver.set('semver_tags', semver._parse_tags(
             semver.get('tags'), 
@@ -383,30 +360,6 @@ class Semver(Lazyload):
         return semver_tags
     
 
-    def _get_next_semvers(self, current_release: SemverVersion | None, current_prerelease: SemverVersion | None) -> dict:
-        result = {
-            'next_release_major': current_release.bump_major() if current_release is not None else None,
-            'next_release_minor': current_release.bump_minor() if current_release is not None else None,
-            'next_release_patch': current_release.bump_patch() if current_release is not None else None,
-            'next_prerelease_major': current_prerelease.bump_major().bump_prerelease() if current_prerelease is not None else current_release.bump_major().bump_prerelease(),
-            'next_prerelease_minor': current_prerelease.bump_minor().bump_prerelease() if current_prerelease is not None else current_release.bump_minor().bump_prerelease(),
-            'next_prerelease_patch': current_prerelease.bump_patch().bump_prerelease() if current_prerelease is not None else current_release.bump_patch().bump_prerelease(),
-            'next_prerelease_prerelease': current_prerelease.bump_prerelease() if current_prerelease is not None else current_release.bump_prerelease(),
-        }
-
-        assert all(
-            result[f'next_{release_type}_{level}'] 
-            for release_type in ['release', 'prerelease']
-            for level in ['major', 'minor', 'patch']
-            if result[f'next_{release_type}_{level}'] is None or isinstance(result[f'next_{release_type}_{level}'], SemverVersion)
-        )
-
-        for k, v in result.items():
-            self.set(k, v)
-
-        return result
-    
-
     def get_current_semver(self, release_type: ReleaseType = ReleaseType.RELEASE) -> SemverTag | None:
         """Returns the current semver tag"""
         current_tags = self.get('semver_tags')['current']
@@ -415,6 +368,43 @@ class Semver(Lazyload):
             return max(current_tags['release'], default=None)
         
         return max(current_tags['prerelease'], default=None)
+
+    def _highest_tag(self) -> SemverTag | None:
+        tags = self.get('semver_tags')['current']
+        return max(tags['release'] + tags['prerelease'], default=None)
+
+    def _check_legacy_prereleases(self, current: SemverTag | None) -> None:
+        if current is None or not current.version.is_prerelease():
+            return
+        core = (current.version.major, current.version.minor, current.version.patch)
+        for tag in self.get('semver_tags')['current']['prerelease']:
+            version = tag.version
+            if (version.major, version.minor, version.patch) == core and version.prerelease and re.search(
+                r'[A-Za-z-]+\d+$', version.prerelease
+            ):
+                assert_contract(
+                    contract=False,
+                    msg=f"Legacy prerelease tag '{tag}' requires manual migration.",
+                    hint="Migrate active undotted prerelease tags to dotted identifiers before bumping."
+                )
+
+    def get_build_source(self) -> SemverTag | None:
+        highest = self._highest_tag()
+        if highest is None:
+            return None
+        self._check_legacy_prereleases(highest)
+        tags = self.get('semver_tags')['current']
+        tied = [
+            tag for tag in tags['release'] + tags['prerelease']
+            if not tag.version < highest.version and not highest.version < tag.version
+        ]
+
+        def build_key(tag: SemverTag) -> tuple[int, str]:
+            build = tag.version.build or ''
+            sequence = build.split('.')[0]
+            return (int(sequence) if sequence.isdigit() else 0, str(tag))
+
+        return max(tied, key=build_key)
 
     def init(
             self,
@@ -493,34 +483,46 @@ class Semver(Lazyload):
             execution_mode: ExecutionMode = ExecutionMode.LIVE
         ):
 
-        assert level in ['major', 'minor', 'patch', 'prerelease']
+        assert level in ['major', 'minor', 'patch', 'prerelease', 'release']
 
         if prefix is None:
             prefix = self.get('prefix')
 
         message = f"\n{message}" if message else ""
 
-        current_version = self.get_current_semver().version if self.get_current_semver() is not None else None
+        current_release = self.get_current_semver()
+        current_prerelease = self.get_current_semver(ReleaseType.PRERELEASE)
+        highest = self._highest_tag()
 
-        assert_contract(
-            contract=current_version is not None,
-            msg="No current release version found. Cannot bump version.",
-            hint="Run 'gh tt semver init' to create the initial version."
-        )
+        if level in ['prerelease', 'release']:
+            assert_contract(
+                contract=current_prerelease is not None and (
+                    current_release is None or current_release.version < current_prerelease.version
+                ),
+                msg="No prerelease newer than the current release was found.",
+                hint="Use --major, --minor, or --patch with --prerelease to start a new sequence."
+            )
+            assert current_prerelease is not None
+            self._check_legacy_prereleases(highest)
+            from_version = current_prerelease
+            if level == 'release':
+                version = current_prerelease.version
+                next_version = SemverVersion(version.major, version.minor, version.patch)
+            else:
+                next_version = current_prerelease.version.bump_prerelease()
+        else:
+            from_version = highest if release_type is ReleaseType.PRERELEASE else current_release or highest
+            if from_version is not None and from_version.version.is_prerelease():
+                self._check_legacy_prereleases(highest)
+            base = from_version.version if from_version is not None else SemverVersion.from_string(self.get('initial'))
+            next_version = getattr(base, f'bump_{level}')()
+            if release_type is ReleaseType.PRERELEASE:
+                next_version = next_version.bump_prerelease()
 
+        next_tag = f'{prefix}{next_version}'
+        from_text = str(from_version) if from_version is not None else self.get('initial')
 
-        current_prerelease_version = self.get_current_semver(ReleaseType.PRERELEASE).version if self.get_current_semver(ReleaseType.PRERELEASE) is not None else None
-
-        self._get_next_semvers(current_version, current_prerelease_version)
-        key = f'next_{release_type}_{level}'
-        next_tag = f'{prefix}{self.get(key)}'
-
-
-        from_version = self.get_current_semver(release_type)
-        if from_version is None and release_type is ReleaseType.PRERELEASE:
-            from_version = self.get_current_semver()
-
-        cmd = f"git tag -a -m \"{next_tag}\nBumped {level} from version '{from_version}' to '{next_tag}'{message}\" {next_tag}"
+        cmd = f"git tag -a -m \"{next_tag}\nBumped {level} from version '{from_text}' to '{next_tag}'{message}\" {next_tag}"
 
         assert prefix is None or (prefix is not None and prefix in next_tag)
 
@@ -531,7 +533,7 @@ class Semver(Lazyload):
         assert execution_mode is ExecutionMode.LIVE
         asyncio.run(Gitter(
             cmd=cmd,
-            msg=f"Bumping {level} from version '{self.get_current_semver(release_type)}' to '{next_tag}'"
+            msg=f"Bumping {level} from version '{from_text}' to '{next_tag}'"
         ).run())
 
         return {next_tag}
@@ -637,10 +639,14 @@ class Semver(Lazyload):
             return self.get_current_semver()
             
         # Handle RELEASE type
-        releases = sorted(self.get('semver_tags')['current']['release'])
-        
-        if len(releases) > 1:
-            return releases[-2]  # Get the second-to-last release
+        current_release = self.get_current_semver()
+        releases = self.get('semver_tags')['current']['release']
+        previous = [
+            tag for tag in releases
+            if current_release is not None and tag.version < current_release.version
+        ]
+        if previous:
+            return max(previous)
         
         # No previous release found, try to find root commit
         print("Could not find previous release tag when assembling changes for the note. Attempting to find a root commit instead.")

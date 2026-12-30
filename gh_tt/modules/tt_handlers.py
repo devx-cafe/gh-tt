@@ -84,10 +84,7 @@ def handle_responsibles(args):
 
 def _handle_semver_bump_build(args, semver):
     """Handle the semver bump build subcommand"""
-    # First try to get a prerelease version, if not available fall back to release
-    current_version = semver.get_current_semver(release_type=ReleaseType.PRERELEASE)
-    if not current_version:
-        current_version = semver.get_current_semver(release_type=ReleaseType.RELEASE)
+    current_version = semver.get_build_source()
     
     if not current_version:
         print("No version found to bump build number.", file=sys.stderr)
@@ -95,7 +92,7 @@ def _handle_semver_bump_build(args, semver):
         
     new_version = current_version.version.bump_build(include_sha=args.include_sha)
     # Handle the prefix if specified
-    tag_str = f"{args.prefix or ''}{new_version}"
+    tag_str = f"{semver.get('prefix')}{new_version}"
     message = f"Bumped build from version '{current_version}' to '{tag_str}'"
     if args.message:
         message += f"\n{args.message}"
@@ -127,7 +124,7 @@ def _handle_semver_init(args, semver):
 
 def _handle_semver_bump(args, semver, release_type):
     """Handle the semver bump subcommand"""
-    assert args.level in ['major', 'minor', 'patch', 'prerelease', 'build']
+    assert args.level in ['major', 'minor', 'patch', 'prerelease', 'build', 'release']
 
     # For build level, we need to use the bump_build method directly
     if args.level == 'build':
@@ -150,9 +147,9 @@ def _handle_semver_bump(args, semver, release_type):
 
 def handle_semver(args):
     """Handle the semver command"""
-    semver = Semver.with_tags_loaded()
+    semver = Semver.with_tags_loaded(prefix=args.prefix)
     # Use the level to determine if this is a prerelease operation
-    release_type = ReleaseType.PRERELEASE if args.semver_command == 'bump' and args.level == 'prerelease' else ReleaseType.RELEASE
+    release_type = ReleaseType.PRERELEASE if args.semver_command == 'bump' and args.bump_prerelease else ReleaseType.RELEASE
     
     if args.semver_command == 'init':
         _handle_semver_init(args, semver)

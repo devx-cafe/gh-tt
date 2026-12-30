@@ -22,6 +22,19 @@ def _wrapup_add_args(argv, parser, wrapup_parser, message_group):
     return before, tail[1:]
 
 
+def _validate_semver_bump(args, parser):
+    if args.command != 'semver' or args.semver_command != 'bump':
+        return
+    if args.bump_prerelease and args.level in ('build', 'release'):
+        parser.error("--prerelease cannot be combined with --build or --release")
+    if args.level is None:
+        if not args.bump_prerelease:
+            parser.error("select a bump level or --prerelease")
+        args.level = 'prerelease'
+    if not args.include_sha and args.level != 'build':
+        parser.error("🛑 The --no-sha flag can only be used with the --build level")
+
+
 def tt_parse(args=None):
     # Define the parent parser with the --verbose argument
     parent_parser = argparse.ArgumentParser(add_help=False)
@@ -124,17 +137,19 @@ def tt_parse(args=None):
     semver_parser.add_argument('--prerelease', '--pre', action='store_true',
                               help='Show the highest prerelease version instead of the highest release version', 
                               default=False)
+    semver_parser.add_argument('--prefix', default=None, help='Select the tag prefix namespace')
     
     semver_sub_parser = semver_parser.add_subparsers(dest='semver_command')
     semver_bump_parser = semver_sub_parser.add_parser('bump', parents=[parent_parser], help="Bumps the current version of the repository in semantic versioning format")
-    semver_bump_level_group = semver_bump_parser.add_mutually_exclusive_group(required=True)
+    semver_bump_level_group = semver_bump_parser.add_mutually_exclusive_group()
     semver_bump_level_group.add_argument('--major', dest='level',  help='Bump the major version, breaking change', action='store_const', const='major')
     semver_bump_level_group.add_argument('--minor', dest='level',  help='Bump the minor version, new feature, non-breaking change', action='store_const', const='minor')
     semver_bump_level_group.add_argument('--patch', dest='level',  help='Bump the patch version, bug fix or rework, non-breaking change', action='store_const', const='patch')
-    semver_bump_level_group.add_argument('--prerelease', '--pre', dest='level',  help='Bump the prerelease version', action='store_const', const='prerelease')
     semver_bump_level_group.add_argument('--build', dest='level',  help='Bump the build version', action='store_const', const='build')
+    semver_bump_level_group.add_argument('--release', dest='level', help='Promote the current prerelease', action='store_const', const='release')
+    semver_bump_parser.add_argument('--prerelease', '--pre', dest='bump_prerelease', action='store_true', help='Start or advance a prerelease')
     semver_bump_parser.add_argument('-m', '--message', type=str, help='Additional message for the annotated tag', required=False, default=None)
-    semver_bump_parser.add_argument('--prefix', type=str, help='Prefix to prepend the tag valid for both releases and prereleases', required=False, default=None)
+    semver_bump_parser.add_argument('--prefix', default=argparse.SUPPRESS, help='Select the tag prefix namespace')
     semver_bump_parser.add_argument('--no-sha', dest='include_sha', action='store_false', help='Do not include git SHA in build number (only valid with --build)', required=False, default=True)
     run_group = semver_bump_parser.add_mutually_exclusive_group()
     run_group.add_argument('--run', dest='run', action='store_true', help='Execute the command')
@@ -149,17 +164,19 @@ def tt_parse(args=None):
     list_filter_group.add_argument('--other', dest='filter_type', action='store_const', const='other', help='Show only non-semantic version tags')
     list_filter_group.add_argument('--all', dest='filter_type', action='store_const', const='all', help='Show all version tags (default)')
     semver_list_parser.add_argument('--sha', action='store_true', help='Show commit SHAs for each version tag', default=False)
+    semver_list_parser.add_argument('--prefix', default=argparse.SUPPRESS, help='Select the tag prefix namespace')
     semver_list_parser.set_defaults(filter_type='all')
     semver_note_parser = semver_sub_parser.add_parser('note', parents=[parent_parser], help="Generates a release note based on the set of current semver tags")
     semver_note_parser.add_argument('--filename', type=str, help='If provided, the note will be written to this file. If None, it will be printed to stdout.', required=False, default=None)
     semver_note_parser.add_argument('--from', dest='from_ref', type=str, help='Starting reference for the release note. Defaults to the previous release tag.', required=False, default=None)
     semver_note_parser.add_argument('--to', dest='to_ref', type=str, help='Ending reference for the release note. Defaults to the current release tag or HEAD.', required=False, default=None)
+    semver_note_parser.add_argument('--prefix', default=argparse.SUPPRESS, help='Select the tag prefix namespace')
 
     # Init command to create the initial semver tag
     semver_init_parser = semver_sub_parser.add_parser('init', parents=[parent_parser], help="Initialize the repository with the first semver tag")
     semver_init_parser.add_argument('--tag', type=str, help='Initial version in X.Y.Z format (e.g. 0.0.1)', required=True)
     semver_init_parser.add_argument('-m', '--message', type=str, help='Additional message for the annotated tag', required=False, default=None)
-    semver_init_parser.add_argument('--prefix', type=str, help='Prefix to prepend to the tag', required=False, default=None)
+    semver_init_parser.add_argument('--prefix', default=argparse.SUPPRESS, help='Select the tag prefix namespace')
     run_group_init = semver_init_parser.add_mutually_exclusive_group()
     run_group_init.add_argument('--run', dest='run', action='store_true', help='Execute the command')
     run_group_init.add_argument('--no-run', dest='run', action='store_false', help='Print the command without executing it')
@@ -223,9 +240,7 @@ def tt_parse(args=None):
     if args.command == 'sync' and not (args.labels or args.milestones):
         sync_parser.error("🛑 You must specify at least one entity (e.g. labels) to sync")
         
-    # Validate that --no-sha is only used with --build
-    if hasattr(args, 'include_sha') and args.include_sha is False and (not hasattr(args, 'level') or args.level != 'build'):
-        semver_bump_parser.error("🛑 The --no-sha flag can only be used with the --build level")
+    _validate_semver_bump(args, semver_bump_parser)
 
     # Validate init command version format
     if args.command == 'semver' and hasattr(args, 'semver_command') and args.semver_command == 'init':

@@ -23,21 +23,21 @@ def test_prerelease_version_comparison():
 
 
 def test_build_version_comparison():
-    # Test that +10 > +9
+    # Build metadata does not change SemVer precedence.
     v9 = SemverVersion(1, 3, 0, None, "9")
     v10 = SemverVersion(1, 3, 0, None, "10")
     
-    assert v9 < v10
+    assert not (v9 < v10)
     assert not (v10 < v9)
     
     # Test build identifiers with complex structures
-    assert SemverVersion(1, 0, 0, None, "1.abc") < SemverVersion(1, 0, 0, None, "2.abc")
-    assert SemverVersion(1, 0, 0, None, "1.2") < SemverVersion(1, 0, 0, None, "1.10")
-    assert SemverVersion(1, 0, 0, None, "alpha.1") < SemverVersion(1, 0, 0, None, "alpha.2")
-    assert SemverVersion(1, 0, 0, None, "alpha.1") < SemverVersion(1, 0, 0, None, "alpha.10")
+    assert not (SemverVersion(1, 0, 0, None, "1.abc") < SemverVersion(1, 0, 0, None, "2.abc"))
+    assert not (SemverVersion(1, 0, 0, None, "1.2") < SemverVersion(1, 0, 0, None, "1.10"))
+    assert not (SemverVersion(1, 0, 0, None, "alpha.1") < SemverVersion(1, 0, 0, None, "alpha.2"))
+    assert not (SemverVersion(1, 0, 0, None, "alpha.1") < SemverVersion(1, 0, 0, None, "alpha.10"))
     
     # Test numeric vs non-numeric identifiers
-    assert SemverVersion(1, 0, 0, None, "1.alpha") < SemverVersion(1, 0, 0, None, "alpha")
+    assert not (SemverVersion(1, 0, 0, None, "1.alpha") < SemverVersion(1, 0, 0, None, "alpha"))
     
     # Test prerelease takes precedence over build
     assert SemverVersion(1, 0, 0, "alpha", "999") < SemverVersion(1, 0, 0, None, "1")

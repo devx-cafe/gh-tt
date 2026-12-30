@@ -12,7 +12,7 @@ applyTo: "**"
 
 We do not use pull requests.
 
-We generally use the GitHub CLI extension [gh-tt](https://github.com/devx-cafeechcollective/gh-tt) to manage our issues and branches. Most impotantly it supports `workon`, `wrapup` and `deliver`.
+We generally use the GitHub CLI extension [gh-tt](https://github.com/devx-cafeechcollective/gh-tt) to manage our issues and branches. Most importantly it supports `workon`, `wrapup` and `deliver`.
 
 ```shell
 usage: gh tt workon [-i ISSUE | -t TITLE]
@@ -35,15 +35,15 @@ positional arguments:
   message               Message for the commit
 ```
 
-This will stage all changes, commit them with the provided message and push the branch to origin. This will trigger the `.github/workflows/wrapup.yml` workflow which will run unittests and linting. `wrapup` is also subject to pre-commit hooks, which roughly mimic the `wrapup.yml` flow locally.
+This will stage all changes, commit them with the provided message and push the branch to origin. This will trigger the `.github/workflows/wrapup.yml` workflow which will run unit tests and linting. `wrapup` is also subject to pre-commit hooks, which roughly mimic the `wrapup.yml` flow locally.
 
 ```shell
 usage: gh tt deliver
 ```
 
-`deliver` squeezes all the commits on the issue branch into one commit (using `git commit-tree HEAD^{tree}` since `main`) and pushes it to the remote on a new `ready/<ISSUE_BRANCH>` branch. A seperate workflow `.github/workflows/ready.yml` is defined to pick this up, run additional tests and fast-forward onto `main`
+`deliver` squeezes all the commits on the issue branch into one commit (using `git commit-tree HEAD^{tree}` since `main`) and pushes it to the remote on a new `ready/<ISSUE_BRANCH>` branch. A separate workflow `.github/workflows/ready.yml` is defined to pick this up, run additional tests and fast-forward onto `main`
 
-When an issue branch is `delivered` the issue is automatically closed. there is a git alias defined `git sweep` which will prune and delete all local branches that are deliverd and reset to `main`.
+When an issue branch is `delivered` the issue is automatically closed. there is a git alias defined `git sweep` which will prune and delete all local branches that are delivered and reset to `main`.
 
 ## Annotate summaries to issues
 
@@ -55,7 +55,7 @@ Name the file the same as the branch we're working on, with a `.md` extension, a
 
 When in @github agent mode and I ask to _annotate a comment on the current changeset to the issue_ you can always read the implied issue number from the current git branch - development branches are prefixed with an integer, and that is a reference to the issue being worked on. The branch name is part of the zsh prompt in the @terminal, and can be directly accessed.
 
-Do not summarize based on our conversation or individual commits on the issue branch. Instead summarise on the accumulated changes - the actual changeset - since we left `main` (equivalent to `git diff main...HEAD`).
+Do not summarize based on our conversation or individual commits on the issue branch. Instead summarize on the accumulated changes - the actual changeset - since we left `main` (equivalent to `git diff main...HEAD`).
 
 Make it a high-level overview of what was done (describe the changes), why it was done (the rationale behind our decisions), and any relevant context (maybe external links of general architectural or design decisions). The summary should have the header `##Change log summary` and even if I asked you to create such a summary earlier on this branch, you should still create the full summary again (don't just summarize the increment since last).
 
@@ -75,14 +75,5 @@ Avoid code duplication. If you find yourself copy-pasting code, then it's a sign
 
 When working on an issue, keep the changeset small and focused on the issue at hand. Do not add unrelated changes or refactorings.
 
-## Suggest new issues
-
-Feel free to point out code smells and suggest improvements, but do not implement them unless they are directly related to the issue. If they are severe and important enough, then offer to create a new issue for them. Follow the same approas as when you annotate summaries to issues comments (create a `*.md` file in the `temp` folder. create the issue using the `--body-file` flag).
-
-## Favor testable code
-
-When writing code, favor testable code. This means that you should write code that can be easily tested with unit tests. Avoid writing code that is tightly coupled or has side effects that are hard to mock or stub.
-
-## Offer to write tests
-
-If you find that the code you're working on is not well tested, then offer to write tests for it. But to not write the tests unless I explicitly ask you to do so.
+@.agents/skills/mom-unit-tests/SKILL.md
+@.agents/skills/mom-lint-and-precommit/SKILL.md
