@@ -586,7 +586,7 @@ class Semver(Lazyload):
                                If RELEASE it will generate a note based on (previous_release..current_release)
                                Defaults to RELEASE.
             filename (str): If provided, the note will be written to this file. If None, it will be printed to stdout.
-            from_ref (str): Optional starting reference for the release note. If None, defaults based on release_type.
+            from_ref (str): Optional starting reference for the release note. If None, defaults based on to_ref or release_type.
             to_ref (str): Optional ending reference for the release note. If None, defaults based on release_type.
         
         Returns:
@@ -597,7 +597,7 @@ class Semver(Lazyload):
 
         """
         # Determine from_ref if not explicitly provided
-        from_ref = self._determine_from_ref(from_ref, release_type)
+        from_ref = self._determine_from_ref(from_ref, release_type, to_ref)
         
         # Determine to_ref if not explicitly provided  
         if to_ref is None:
@@ -619,15 +619,16 @@ class Semver(Lazyload):
             print(note)
         return note
                 
-    def _determine_from_ref(self, from_ref: str | None, release_type: ReleaseType) -> str:
+    def _determine_from_ref(self, from_ref: str | None, release_type: ReleaseType, to_ref: str | None) -> str | SemverTag | None:
         """Helper method to determine the from_ref based on release type if not explicitly provided
 
         Args:
             from_ref (str | None): Explicitly provided from_ref or None
             release_type (ReleaseType): The type of release (RELEASE or PRERELEASE)
+            to_ref (str | None): Explicitly provided ending reference or None
 
         Returns:
-            str: The determined from_ref
+            str | SemverTag | None: The determined from_ref
 
         Raises:
             SystemExit(1): If no valid from_ref can be determined
@@ -635,16 +636,26 @@ class Semver(Lazyload):
         if from_ref is not None:
             return from_ref
             
-        if release_type is ReleaseType.PRERELEASE:
+        tags = self.get('semver_tags')['current']
+        releases = tags['release']
+        target = next(
+            (tag for tag in releases + tags['prerelease'] if str(tag) == to_ref),
+            None,
+        ) if to_ref is not None else None
+        if target is not None:
+            previous = [
+                tag for tag in releases
+                if tag.version.build is None and str(tag) != to_ref
+                and not target.version < tag.version
+            ]
+        elif release_type is ReleaseType.PRERELEASE:
             return self.get_current_semver()
-            
-        # Handle RELEASE type
-        current_release = self.get_current_semver()
-        releases = self.get('semver_tags')['current']['release']
-        previous = [
-            tag for tag in releases
-            if current_release is not None and tag.version < current_release.version
-        ]
+        else:
+            current_release = self.get_current_semver()
+            previous = [
+                tag for tag in releases
+                if current_release is not None and tag.version < current_release.version
+            ]
         if previous:
             return max(previous)
         

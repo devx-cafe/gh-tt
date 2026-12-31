@@ -62,7 +62,25 @@ Superseded legacy sequences do not block later bumps.
 - `gh tt semver bump --build` advances the build sequence on the highest
   version. `--no-sha` omits the commit SHA from the new build metadata.
   Build metadata does not change SemVer precedence.
-- `gh tt semver note --filename temp/release_note.md` writes release notes.
-  Use `--from` and `--to` to override the default references.
+
+## Release notes
+
+Generate notes for a tag in a selected namespace:
+
+```sh
+gh tt semver note --prefix v --to "$RELEASE_TAG" --filename "$RELEASE_DIR/release-note.txt"
+```
+
+With an explicit SemVer `--to` tag and no `--from`, the starting point is the
+highest plain release tag in the namespace that precedes the target. Plain
+release tags have neither prerelease nor build metadata. For example, `v1.1.0`
+and `v1.2.0-rc.1` use `v1.0.0` and `v1.1.0`, respectively. A build target
+such as `v1.2.0+build.1` can use `v1.2.0` as its starting point. If no
+eligible plain release exists, the command falls back to the root commit,
+excluding that commit itself.
+
+Use `--from` to specify a literal starting Git reference. With no `--to`, or
+with a `--to` that is not a SemVer tag in the selected namespace, the existing
+default selection applies.
 
 Use `--help` on any command for the full syntax and `--verbose` for tracing.
